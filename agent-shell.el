@@ -339,7 +339,8 @@ HEARTBEAT, and AUTHENTICATE-REQUEST-MAKER."
         (cons :request-count 0)
         (cons :tool-calls nil)
         (cons :available-commands nil)
-        (cons :prompt-capabilities nil)))
+        (cons :prompt-capabilities nil)
+        (cons :shell nil)))
 
 (defvar-local agent-shell--state
     (agent-shell--make-state))
@@ -479,7 +480,12 @@ When FORCE is non-nil, skip confirmation prompt."
      :client (map-elt (agent-shell--state) :client)
      :notification (acp-make-session-cancel-notification
                     :session-id (map-nested-elt (agent-shell--state) '(:session :id))
-                    :reason "User cancelled"))))
+                    :reason "User cancelled"))
+    ;; Stop heartbeat and finish shell output to create new prompt
+    (agent-shell-heartbeat-stop
+     :heartbeat (map-elt (agent-shell--state) :heartbeat))
+    (when-let ((shell (map-elt (agent-shell--state) :shell)))
+      (funcall (map-elt shell :finish-output) t))))
 
 (cl-defun agent-shell--make-shell-maker-config (&key prompt prompt-regexp)
   "Create `shell-maker' configuration with PROMPT and PROMPT-REGEXP."
@@ -530,6 +536,8 @@ Flow:
   (with-current-buffer (map-elt shell :buffer)
     (unless (derived-mode-p 'agent-shell-mode)
       (error "Not in a shell"))
+    ;; Store shell object for use by agent-shell-interrupt
+    (map-put! (agent-shell--state) :shell shell)
     (map-put! (agent-shell--state) :request-count
               ;; TODO: Make public in shell-maker.
               (shell-maker--current-request-id))
